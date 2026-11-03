@@ -21,7 +21,7 @@ Mobile.tap(findTestObject('MainScreen/ThreeDots'), 45)
 
 Mobile.tap(findTestObject('ThreeDotsMenu/MyAccount'), 45)
 
-Mobile.tap(findTestObject('Settings/LogoutButton'), 45)
+CustomKeywords.'utils.Process_login.tapLogout'()
 
 Mobile.tap(findTestObject('Settings/LogoutConfirmationYes'), 30)
 
