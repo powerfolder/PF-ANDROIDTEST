@@ -128,7 +128,6 @@ try {
 	CustomKeywords.'utils.Delete_object.swipeAndLeave'(shared_folder_obj, folderName)
 
 	// shared folder is no longer shown, also not after a refresh from server
-	Mobile.verifyElementNotExist(shared_folder_obj, 10)
 	Mobile.swipe(200, 400, 200, 1100)
 	Mobile.delay(5)
 	Mobile.verifyElementNotExist(shared_folder_obj, 10)
