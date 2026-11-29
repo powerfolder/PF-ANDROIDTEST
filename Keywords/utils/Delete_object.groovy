@@ -40,7 +40,8 @@ class ElementSwipeHandler {
 	}
 
 	/**
-	 * Leave a toplvl folder shared by another user (swipe -> delete -> confirm "remove access")
+	 * Leave a toplvl folder shared by another user (swipe -> leave -> confirm "remove access")
+	 * The swipe menu shows a leave icon instead of the delete icon for such a folder (PFM-788)
 	 * call via: CustomKeywords.'utils.Delete_object.swipeAndLeave'(folder_obj, folderName)
 	 */
 	@Keyword
@@ -55,9 +56,11 @@ class ElementSwipeHandler {
 		Mobile.swipe(startX, y, endX, y)
 		Mobile.delay(1)
 
-		Mobile.tap(ObjectRepository.findTestObject('SwipeElements/DeleteIcon'), 30)
+		Mobile.tap(ObjectRepository.findTestObject('SwipeElements/LeaveIcon'), 30)
 
 		// not owned toplvl folder: dialog must offer to remove access instead of deleting
+		Mobile.verifyElementText(ObjectRepository.findTestObject('SwipeElements/DeleteDialogHead'), 'Leave')
+
 		// the app lists shared folders as "<name> (<owner>)", so the owner suffix is optional
 		String leaveText = Mobile.getText(ObjectRepository.findTestObject('SwipeElements/DeleteDialogText'), 30)
 		String leavePattern = '^Do you really want to remove access from ' + java.util.regex.Pattern.quote(folderName) + '( \\(.*\\))?\\?$'
