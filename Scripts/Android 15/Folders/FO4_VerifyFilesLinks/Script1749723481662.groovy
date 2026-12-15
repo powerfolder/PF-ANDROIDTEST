@@ -67,7 +67,17 @@ Mobile.verifyElementExist(findTestObject('SwipeElements/DeleteIcon'),5)
 Mobile.verifyElementExist(findTestObject('SwipeElements/RenameIcon'),5)
 Mobile.tap(findTestObject('Folder_Menu/ShareButton'), 30)
 Mobile.delay(5)
-Mobile.verifyElementExist(findTestObject('Folder_Menu/ShareLinkQRCode'),5)
+
+// opening the share dialog creates no link: no QR code until "Create link" is tapped (PFM-836)
+Mobile.verifyElementExist(findTestObject('Folder_Menu/ShareLinkPendingHint'), 10)
+Mobile.verifyElementNotExist(findTestObject('Folder_Menu/ShareLinkQRCode'), 2)
+
+// create the link: the dialog stays open and shows its QR code
+Mobile.tap(findTestObject('Folder_Menu/CreateLinkButton'), 30)
+Mobile.verifyElementExist(findTestObject('Folder_Menu/ShareLinkQRCode'), 15)
+
+// wait for the "Link created" toast to go, then share the link with an external app
+Mobile.delay(5)
 Mobile.tap(findTestObject('Folder_Menu/VerifyshareLinkButton'), 30)
 Mobile.delay(5)
 

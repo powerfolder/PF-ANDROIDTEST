@@ -37,7 +37,8 @@ Mobile.tap(findTestObject('MainScreen/ThreeDots'), 45)
 Mobile.tap(findTestObject('ThreeDotsMenu/MyAccount'), 45)
 Mobile.delay(1)
 
-//Get app version from my account menu
+//Get app version from my account menu: it is the last row, below the visible part of the screen
+CustomKeywords.'utils.Swipe_object.scrollDownTo'(findTestObject('ThreeDotsMenu/GetAppVersion'))
 String myAccountVersion = Mobile.getText(findTestObject('ThreeDotsMenu/GetAppVersion'),30)
 
 // Clean versions to ensure consistent format

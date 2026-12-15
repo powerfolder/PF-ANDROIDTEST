@@ -63,8 +63,9 @@ try {
 	// 3. share toplvl folder with second user, read/write is the preselected permission
 	Mobile.tap(findTestObject('Folder_Menu/ShareIcon'), 45)
 	Mobile.verifyElementExist(findTestObject('InviteFolder/InvitePopUpHeader'), 5)
-	Mobile.tap(findTestObject('InviteFolder/Email_InputField'), 30)
-	Mobile.setText(findTestObject('LoginScreen/EnterEmail'), secondUser, 30)
+	// the invite dialog's email field by its id: an index like EditText [2] depends on what else is on screen
+	Mobile.tap(findTestObject('InviteFolder/InviteEmailField'), 30)
+	Mobile.setText(findTestObject('InviteFolder/InviteEmailField'), secondUser, 30)
 	Mobile.tap(findTestObject('InviteFolder/VerifyOkButton'), 30)
 	String invitationText = Mobile.getText(findTestObject('InviteFolder/VerifyInvitationSentText'), 30)
 	Mobile.verifyEqual(invitationText, 'Invitation sent')
