@@ -655,4 +655,11 @@
       <testCaseId>Test Cases/Android 16/BiometricAuth/BA03_check_disable_fingerprint</testCaseId>
       <usingDataBindingAtTestSuiteLevel>true</usingDataBindingAtTestSuiteLevel>
    </testCaseLink>
+   <testCaseLink>
+      <guid>69b85cc7-f98d-44a7-a15a-2d84c586d1f8</guid>
+      <isReuseDriver>false</isReuseDriver>
+      <isRun>true</isRun>
+      <testCaseId>Test Cases/Android 16/Logs/LG1_VerifyLogsDialogButtons</testCaseId>
+      <usingDataBindingAtTestSuiteLevel>true</usingDataBindingAtTestSuiteLevel>
+   </testCaseLink>
 </TestSuiteEntity>
