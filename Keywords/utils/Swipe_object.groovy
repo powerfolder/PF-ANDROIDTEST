@@ -21,6 +21,10 @@ import com.kms.katalon.core.windows.keyword.WindowsBuiltinKeywords as Windows
 import internal.GlobalVariable
 
 public class Swipe_object {
+
+	// swipes to bring an element into view before giving up
+	private static final int MAX_SCROLL_SWIPES = 5
+
 	@Keyword
 	def swipe(TestObject obj) {
 		// Verify element exists
@@ -35,6 +39,25 @@ public class Swipe_object {
 		// Perform swipe
 		Mobile.swipe(startX, y, endX, y)
 		Mobile.delay(1)
+	}
+
+	/**
+	 * Scrolls the page down until obj is visible, at most MAX_SCROLL_SWIPES swipes: for elements below the visible part
+	 * of the screen, such as the version at the end of My account. Returns whether obj is visible; the next step on obj
+	 * fails when it is not.
+	 * call via: CustomKeywords.'utils.Swipe_object.scrollDownTo'(findTestObject('...'))
+	 */
+	@Keyword
+	def scrollDownTo(TestObject obj) {
+		int x = Mobile.getDeviceWidth().intdiv(2)
+		int height = Mobile.getDeviceHeight()
+		for (int i = 0; i < MAX_SCROLL_SWIPES; i++) {
+			if (Mobile.verifyElementVisible(obj, 2, FailureHandling.OPTIONAL)) return true
+			// finger from the lower to the upper part of the screen: the page scrolls down
+			Mobile.swipe(x, (int) (height * 0.75), x, (int) (height * 0.25))
+			Mobile.delay(1)
+		}
+		return Mobile.verifyElementVisible(obj, 2, FailureHandling.OPTIONAL)
 	}
 }
 

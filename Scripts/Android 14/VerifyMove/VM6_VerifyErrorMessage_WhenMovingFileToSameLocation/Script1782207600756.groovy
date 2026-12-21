@@ -26,7 +26,7 @@ import com.kms.katalon.core.testobject.TestObject
 import com.kms.katalon.core.mobile.keyword.MobileBuiltInKeywords as Mobile
 import com.kms.katalon.core.configuration.RunConfiguration as RunConfiguration
 
-// get info about qa-system
+// load credentials for the test environment
 CustomKeywords.'utils.Startup_app.loadCredsIntoGlobals'("katalon.txt")
 
 // start up app
@@ -102,16 +102,16 @@ Mobile.delay(5)
 String alertMsg = Mobile.getText(findTestObject('SwipeMove/ValidateErrorMsg'), 30)
 Mobile.verifyEqual(alertMsg, 'Already exists')
 
+// a failed move leaves the move mode: Move and Cancel are gone (PFM-843)
+Mobile.verifyElementNotExist(findTestObject('SwipeMove/MoveButton'), 5)
+Mobile.verifyElementNotExist(findTestObject('SwipeMove/MoveCancelButton'), 5)
+
 // go to home - toplvl
 Mobile.tap(findTestObject('LoginScreen/HomeIcon'), 30)
 Mobile.delay(2)
 
 // delete created toplvl-folder with presentation inside
 CustomKeywords.'utils.Delete_object.swipeAndDelete'(top_folder_obj)
-
-// click to cancel move
-Mobile.tap(findTestObject('SwipeMove/MoveCancelButton'), 30)
-Mobile.delay(2)
 
 // logout and close app
 WebUI.callTestCase(findTestCase('Android 14/Logout/Logout'), [:], FailureHandling.CONTINUE_ON_FAILURE)

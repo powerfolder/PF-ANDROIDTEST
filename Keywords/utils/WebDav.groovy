@@ -9,11 +9,19 @@ import com.kms.katalon.core.testobject.impl.HttpTextBodyContent
 import com.kms.katalon.core.testobject.ConditionType
 import com.kms.katalon.core.testobject.ResponseObject
 import groovy.json.JsonSlurper
+import internal.GlobalVariable
 import java.nio.file.Files
 import java.nio.file.Paths
 import java.net.HttpURLConnection
 
 class WebDav {
+
+	// admin bearer token lives in GlobalVariable.AdminToken / AdminTokenValidTo (shared by all test cases of a run)
+	private static final long ADMIN_TOKEN_REFRESH_MARGIN_MS = 60_000L
+	// lifetime assumed if the login answer names no expiry of the token
+	private static final long ADMIN_TOKEN_FALLBACK_VALIDITY_MS = 10 * 60_000L
+
+	private static final String FORM = "application/x-www-form-urlencoded"
 
 	// ========= Helper =========
 
@@ -27,31 +35,80 @@ class WebDav {
 		return "Basic " + ("${user}:${pass}".getBytes("UTF-8").encodeBase64().toString())
 	}
 
-	private getToken(String username, String password) {
-		// create API-URL
-		String url = "https://mimas.powerfolder.net/login?Username=${username}&Password=${password}&json=1"
-
-		// create request-object
-		RequestObject request = new RequestObject("loginRequest")
-		request.setRestUrl(url)
-		request.setRestRequestMethod("GET")
-
-		// do request
-		def response = WS.sendRequest(request)
-
-		// JSON parsen
-		def json = new JsonSlurper().parseText(response.getResponseBodyContent())
-
-		// extract token
-		String token = json.account.token
-
-		println "INFO: erhaltenes Token = ${token}"
-
-		return token
+	/**
+	 * The web login of the server of an API URL: "https://server/api" -> "https://server/login".
+	 */
+	private String loginUrl(String apiUrl) {
+		return apiUrl.replaceFirst('/+$', '').replaceFirst('/api$', '') + "/login"
 	}
 
+	private String formBody(Map<String, String> params) {
+		return params.collect { k, v -> URLEncoder.encode(k, "UTF-8") + "=" + URLEncoder.encode(v, "UTF-8") }.join("&")
+	}
 
-	private RequestObject req(String name, String method, String url, Map<String,String> headers = [:], String body = null) {
+	/**
+	 * A form POST. Katalon sends a text body as application/octet-stream, so the Content-Type header is set here -
+	 * without it the server reads no parameter of the body.
+	 */
+	private RequestObject formPost(String name, String url, Map<String, String> headers, Map<String, String> params) {
+		return req(name, "POST", url, headers + ["Content-Type": FORM], formBody(params), FORM)
+	}
+
+	/**
+	 * @return the parsed JSON, or null if the answer is no JSON (e.g. the login page)
+	 */
+	private parseJson(String content) {
+		try {
+			return content ? new JsonSlurper().parseText(content) : null
+		} catch (Exception e) {
+			return null
+		}
+	}
+
+	/**
+	 * Sends a form POST to the API as the admin account, with its bearer token. A cached token the server
+	 * rejects (401, e.g. revoked) is replaced once by a new login.
+	 *
+	 * @return the response, or null if no admin token could be obtained
+	 */
+	private ResponseObject sendAsAdmin(String name, String url, Map<String, String> params, String baseUrl,
+			String apiuser, String apipass) {
+		for (int attempt = 0; attempt < 2; attempt++) {
+			String token = createAdminToken(baseUrl, apiuser, apipass)
+			if (!token) {
+				return null
+			}
+			ResponseObject resp = WS.sendRequest(formPost(name, url, ["Authorization": "Bearer " + token], params))
+			if (resp.getStatusCode() != 401 || attempt > 0) {
+				return resp
+			}
+			KeywordUtil.logInfo("ℹ️ Admin token rejected (401), requesting a new one")
+			invalidateAdminToken()
+		}
+		return null
+	}
+
+	/**
+	 * Returns the admin token from GlobalVariable.AdminToken if it is still valid for at least
+	 * the refresh margin, otherwise null.
+	 */
+	private String loadCachedAdminToken() {
+		String token = GlobalVariable.AdminToken as String
+		long validTo = GlobalVariable.AdminTokenValidTo as long
+
+		if (token && validTo > System.currentTimeMillis() + ADMIN_TOKEN_REFRESH_MARGIN_MS) {
+			return token
+		}
+		return null
+	}
+
+	private void invalidateAdminToken() {
+		GlobalVariable.AdminToken = ''
+		GlobalVariable.AdminTokenValidTo = 0L
+	}
+
+	private RequestObject req(String name, String method, String url, Map<String,String> headers = [:], String body = null,
+			String contentType = "text/xml") {
 		RequestObject r = new RequestObject(name)
 		r.setRestUrl(url)
 		r.setRestRequestMethod(method)
@@ -63,7 +120,7 @@ class WebDav {
 		if (!hdrs.isEmpty()) r.setHttpHeaderProperties(hdrs)
 
 		if (body != null) {
-			r.setBodyContent(new HttpTextBodyContent(body, "UTF-8", "text/xml"))
+			r.setBodyContent(new HttpTextBodyContent(body, "UTF-8", contentType))
 		}
 		return r
 	}
@@ -158,7 +215,7 @@ class WebDav {
 		def r = req("PROPFIND", "PROPFIND", url,
 				["Authorization": basicAuth(username, password),
 					"Depth"        : "0"],
-				// minimaler PROPFIND-Body
+				// minimal PROPFIND body
 				"""<?xml version="1.0" encoding="utf-8" ?>
                    <d:propfind xmlns:d="DAV:">
                      <d:prop><d:resourcetype/></d:prop>
@@ -174,7 +231,7 @@ class WebDav {
 	 * adds a timestamp header, fills it with readable text, and uploads it via WebDAV.
 	 *
 	 * @param baseUrl     WebDAV URL
-	 * @param remotePath  target path (z. B. "/folder/file.txt")
+	 * @param remotePath  target path (e.g. "/folder/file.txt")
 	 * @param username    username
 	 * @param password    password
 	 * @param sizeInKB    size of file in kb
@@ -229,71 +286,116 @@ class WebDav {
 		}
 	}
 	/**
-	 * Creates an account via REST API.
+	 * Returns a bearer token of the admin account. The JSON web login (POST /login with json=1) answers it: from
+	 * server version 30 the API takes no password of a server admin, only a token. The token is kept in
+	 * GlobalVariable.AdminToken until shortly before it expires (server admins: at most 24 hours).
 	 *
-	 * @param baseUrl  Base API URL (e.g. "https://server/api/accounts")
+	 * The admin account needs no TOTP code, the login no CAPTCHA, and the test client has to be inside
+	 * login.admin.iplist if the server sets one.
+	 *
+	 * @param baseUrl  Base API URL (e.g. "https://server/api"), the login is "https://server/login"
+	 * @param apiuser  Admin account username
+	 * @param apipass  Admin account password (only sent to the login)
+	 * @return the token, or null if the login answered none
+	 */
+	@Keyword
+	def createAdminToken(String baseUrl, String apiuser, String apipass) {
+		try {
+			String cached = loadCachedAdminToken()
+			if (cached) {
+				KeywordUtil.logInfo("♻️ Reusing admin token of ${apiuser} (valid until ${new Date(GlobalVariable.AdminTokenValidTo as long)})")
+				return cached
+			}
+
+			String url = loginUrl(baseUrl)
+			KeywordUtil.logInfo("➡️ Requesting admin token for ${apiuser} by login at ${url}")
+
+			ResponseObject resp = WS.sendRequest(formPost("adminLogin", url, ["Accept": "application/json"],
+					["Username": apiuser, "Password": apipass, "json": "1"]))
+			int code = resp.getStatusCode()
+			def json = parseJson(resp.getResponseBodyContent())
+
+			if (code != 200) {
+				KeywordUtil.markWarning("⚠️ Admin login failed (HTTP ${code}) for ${apiuser}" + (json?.message ? ": ${json.message}" : ""))
+				return null
+			}
+			String token = json?.account?.token
+			if (!token) {
+				// a 200 without token is the login page: the login asks for the TOTP code of the account
+				KeywordUtil.markWarning("⚠️ Admin login of ${apiuser} answered the login page, no token - TOTP code required?")
+				return null
+			}
+
+			Long validTo = json.account.tokenValidTo as Long
+			GlobalVariable.AdminToken = token
+			GlobalVariable.AdminTokenValidTo = validTo ?: System.currentTimeMillis() + ADMIN_TOKEN_FALLBACK_VALIDITY_MS
+			KeywordUtil.logInfo("✅ Admin token created for ${apiuser} (valid until ${new Date(GlobalVariable.AdminTokenValidTo as long)})")
+			return token
+		} catch (Exception e) {
+			KeywordUtil.markFailed("❌ Error while creating admin token: " + e.message)
+			return null
+		}
+	}
+	/**
+	 * Creates an account for the app via REST API: first the bearer token of the admin account
+	 * (createAdminToken), then POST /api/accounts?action=store with that token.
+	 *
+	 * @param baseUrl  Base API URL (e.g. "https://server/api")
 	 * @param username Account email
 	 * @param password Account password
+	 * @param apiuser  Admin account username (used to obtain the bearer token)
+	 * @param apipass  Admin account password (used to obtain the bearer token)
 	 * @return true if account created (200/201) or (409) account exists already, false otherwise
 	 */
 	@Keyword
 	def createAccount(String baseUrl, String username, String password, String apiuser, String apipass) {
 		try {
-			// build api-url
-			String url = "${baseUrl}/accounts?action=store&username=${URLEncoder.encode(username, 'UTF-8')}&password=${URLEncoder.encode(password, 'UTF-8')}"
-
-			// build basic auth-header
-			String auth = "Basic " + "${apiuser}:${apipass}".getBytes("UTF-8").encodeBase64().toString()
-
-			KeywordUtil.logInfo("➡️ Creating account via: ${url}")
-
-			// create request-obj
-			RequestObject req = new RequestObject("createAccount")
-			req.setRestUrl(url)
-			req.setRestRequestMethod("GET")
-			req.setHttpHeaderProperties([
-				new com.kms.katalon.core.testobject.TestObjectProperty("Authorization", ConditionType.EQUALS, auth)
-			])
-
-			// send request
-			def resp = WS.sendRequest(req)
-			int code = resp.getStatusCode()
+			KeywordUtil.logInfo("➡️ Creating account for user: ${username}")
+			ResponseObject resp = sendAsAdmin("createAccount", "${baseUrl}/accounts?action=store",
+					["username": username, "password": password], baseUrl, apiuser, apipass)
+			if (resp == null) {
+				KeywordUtil.markWarning("⚠️ Account creation failed for user ${username}: no admin token")
+				return false
+			}
 
 			// check return of api-call
+			int code = resp.getStatusCode()
 			if (code == 200 || code == 201) {
 				KeywordUtil.logInfo("✅ Account successfully created (${code}) for user: ${username}")
 				return true
 			} else if (code == 409) {
 				KeywordUtil.logInfo("ℹ️ Account already exists (${code}) for user: ${username}")
-				return true // kein Fehler
-			} else {
-				KeywordUtil.markWarning("⚠️ Account creation failed (${code}) for user: ${username}")
-				return false
+				return true // not an error
 			}
+			def json = parseJson(resp.getResponseBodyContent())
+			KeywordUtil.markWarning("⚠️ Account creation failed (${code}) for user: ${username}" + (json?.message ? ": ${json.message}" : ""))
+			return false
 		} catch (Exception e) {
 			KeywordUtil.markFailed("❌ Error while creating account: " + e.message)
 			return false
 		}
 	}
 	/**
-	 * Deletes an account via REST API (admin credentials required).
+	 * Deletes an account via REST API with the bearer token of the admin account (createAdminToken).
 	 *
 	 * @param baseUrl  Base API URL (e.g. "https://server/api")
 	 * @param username Username of the account to delete
+	 * @param apiuser  Admin account username (used to obtain the bearer token)
+	 * @param apipass  Admin account password (used to obtain the bearer token)
 	 * @return true if account deleted (200) or not existing (404), false otherwise
 	 */
 	@Keyword
 	def deleteAccount(String baseUrl, String username, String apiuser, String apipass) {
 		try {
-			String url = "${baseUrl}/accounts?action=delete&name=${URLEncoder.encode(username, 'UTF-8')}"
-			RequestObject req = req("deleteAccount", "GET", url, ["Authorization": basicAuth(apiuser, apipass)])
-			int code = WS.sendRequest(req).getStatusCode()
+			ResponseObject resp = sendAsAdmin("deleteAccount", "${baseUrl}/accounts?action=delete", ["name": username],
+					baseUrl, apiuser, apipass)
+			int code = resp != null ? resp.getStatusCode() : 0
 
 			if (code == 200 || code == 404) {
 				KeywordUtil.logInfo("✅ Account deleted or not existing (${code}): ${username}")
 				return true
 			}
-			KeywordUtil.markWarning("⚠️ Account deletion failed (${code}) for user: ${username}")
+			KeywordUtil.markWarning("⚠️ Account deletion failed (${resp != null ? code : 'no admin token'}) for user: ${username}")
 			return false
 		} catch (Exception e) {
 			KeywordUtil.markWarning("⚠️ Error while deleting account: " + e.message)
@@ -307,7 +409,7 @@ class WebDav {
 	 * It performs a PROPFIND on the root folder ("/") and deletes each collection (folder)
 	 * except "webdav".
 	 *
-	 * @param baseUrl   Base WebDAV URL (e.g. "https://mimas.powerfolder.net/webdav/qa@powerfolder.com")
+	 * @param baseUrl   Base WebDAV URL (e.g. "https://server.example.com/webdav/user@example.com")
 	 * @param username  Account username
 	 * @param password  Account password
 	 * @return true if all deletions succeeded, false if any failed
@@ -317,7 +419,7 @@ class WebDav {
 		try {
 			String rootUrl = baseUrlJoin(baseUrl, "/")
 
-			// === Schritt 1: PROPFIND depth=1 (list folders) ===
+			// === Step 1: PROPFIND depth=1 (list folders) ===
 			def r = req("LIST_ROOT", "PROPFIND", rootUrl,
 					[
 						"Authorization": basicAuth(username, password),
@@ -335,7 +437,7 @@ class WebDav {
 				return false
 			}
 
-			// === Schritt 2: XML auswerten (alle Ordner finden) ===
+			// === Step 2: parse XML (find all folders) ===
 			def xml = new XmlSlurper().parseText(resp.getResponseBodyContent())
 
 			def folders = []
@@ -361,7 +463,7 @@ class WebDav {
 
 			KeywordUtil.logInfo("🗂 Found ${folders.size()} folders to delete (excluding 'webdav'): ${folders}")
 
-			// === Schritt 3: alle Ordner löschen ===
+			// === Step 3: delete all folders ===
 			boolean allDeleted = true
 			folders.each { folder ->
 				boolean ok = deletePath(baseUrl, folder, username, password)
