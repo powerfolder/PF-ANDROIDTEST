@@ -33,7 +33,7 @@
    </GlobalVariableEntity>
    <GlobalVariableEntity>
       <description></description>
-      <initValue>'PowerFolder_v28.1.100.apk'</initValue>
+      <initValue>'PowerFolder_v30.0.100.apk'</initValue>
       <name>AppName</name>
       <protected>false</protected>
       <valueType>STRING</valueType>
@@ -135,6 +135,20 @@
       <name>ApiPassword</name>
       <protected>false</protected>
       <valueType>STRING</valueType>
+   </GlobalVariableEntity>
+   <GlobalVariableEntity>
+      <description>Bearer token of the admin (API) account, filled at runtime by utils.WebDav.createAdminToken</description>
+      <initValue>''</initValue>
+      <name>AdminToken</name>
+      <protected>false</protected>
+      <valueType>STRING</valueType>
+   </GlobalVariableEntity>
+   <GlobalVariableEntity>
+      <description>Expiry of AdminToken as epoch milliseconds, 0 = no token</description>
+      <initValue>0</initValue>
+      <name>AdminTokenValidTo</name>
+      <protected>false</protected>
+      <valueType>NUMBER</valueType>
    </GlobalVariableEntity>
    <GlobalVariableEntity>
       <description></description>

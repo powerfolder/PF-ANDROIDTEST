@@ -22,7 +22,7 @@ import com.kms.katalon.core.testobject.TestObject
 import com.kms.katalon.core.mobile.keyword.MobileBuiltInKeywords as Mobile
 import com.kms.katalon.core.configuration.RunConfiguration as RunConfiguration
 
-// get info about qa-system
+// load credentials for the test environment
 CustomKeywords.'utils.Startup_app.loadCredsIntoGlobals'("katalon.txt")
 
 // start up app
@@ -67,18 +67,20 @@ Mobile.verifyElementExist(findTestObject('SwipeElements/DeleteIcon'),5)
 Mobile.verifyElementExist(findTestObject('SwipeElements/RenameIcon'),5)
 Mobile.tap(findTestObject('Folder_Menu/ShareButton'), 30)
 Mobile.delay(5)
-Mobile.verifyElementExist(findTestObject('Folder_Menu/ShareLinkQRCode'),5)
+
+// opening the share dialog creates no link: no QR code until "Create link" is tapped (PFM-836)
+Mobile.verifyElementExist(findTestObject('Folder_Menu/ShareLinkPendingHint'), 10)
+Mobile.verifyElementNotExist(findTestObject('Folder_Menu/ShareLinkQRCode'), 2)
+
+// create the link: the dialog stays open and shows its QR code
+Mobile.tap(findTestObject('Folder_Menu/CreateLinkButton'), 30)
+Mobile.verifyElementExist(findTestObject('Folder_Menu/ShareLinkQRCode'), 15)
+
+// wait for the "Link created" toast to go, then share the link with an external app
+Mobile.delay(5)
 Mobile.tap(findTestObject('Folder_Menu/VerifyshareLinkButton'), 30)
 Mobile.delay(5)
 
-// verifying file link on share popup
-/*String link = Mobile.getText(findTestObject('Folder_Menu/FloderLink'), 30)
-if (link.contains('https://titan.powerfolder.net')) {
-    println(link)
-} else {
-    println('The header text does not contain the expected substring.')
-}
-Mobile.delay(5)*/
 Mobile.pressBack()
 
 //logout and close app

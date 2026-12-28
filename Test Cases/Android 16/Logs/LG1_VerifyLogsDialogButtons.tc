@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<TestCaseEntity>
+   <description>PFM-511: my account shows the logs entry, the logs dialog shows tracing toggle, support package and close button.</description>
+   <name>LG1_VerifyLogsDialogButtons</name>
+   <tag></tag>
+   <comment></comment>
+   <recordOption>OTHER</recordOption>
+   <testCaseGuid>e1f8b71c-8c2c-433f-80b8-690e5dfd4f15</testCaseGuid>
+</TestCaseEntity>
